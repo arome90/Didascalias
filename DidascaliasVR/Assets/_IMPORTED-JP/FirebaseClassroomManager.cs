@@ -4,6 +4,7 @@ using Firebase.Database;
 using Firebase.Extensions;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -338,7 +339,8 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         classSettings.Cols = ParseInt("cols", room);
         classSettings.Radius = ParseInt("radius", room);
         classSettings.MaxDesksInSemiCircle = ParseInt("maxDesksInSemiCircle", room);
-
+        classSettings.StudentPositions = ParseIntArray("posicao_alunos", room);
+        
         if (room.HasChild("numTEA"))
             classSettings.NumTEA = ParseInt("numTEA", room);
 
@@ -351,6 +353,13 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
     private int ParseInt(string name, DataSnapshot parent)
     {
         return int.Parse(parent.Child(name).Value.ToString());
+    }
+
+    private int[] ParseIntArray(string name, DataSnapshot parent)
+    {
+        return parent.Child(name).Children
+        .Select(child => int.Parse(child.Value.ToString()))
+        .ToArray();
     }
 
     private void OnCommandReceived(object sender, ChildChangedEventArgs args)
@@ -390,6 +399,10 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         {
             StudentManager.Instance.ResetAllStudents();
             return;
+        }
+        if (tipoConflitoWeb == "ResetSingleStudent")
+        {
+            StudentManager.Instance.GetStudentByName(alunoAlvo).Behaviour.ResetToIdleState();
         }
         if (tipoConflitoWeb == "TextToSpeech")
         {

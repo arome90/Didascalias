@@ -407,13 +407,24 @@ public class ClassManager : Singleton<ClassManager>
     /// </summary>
     void AddStudentsToDesks()
     {
-        List<Student> students = StudentManager.Instance.GenerateStudents();
+        StudentManager.Instance.GenerateStudents();
         int i = 0;
-        foreach (Student st in students)
+
+        Queue<Student> normativeStudents =  new Queue<Student>(StudentManager.Instance.NormativeStudents);
+        Queue<Student> adhdStudents =       new Queue<Student>(StudentManager.Instance.AdhdStudents);
+        Queue<Student> autisticStudents =   new Queue<Student>(StudentManager.Instance.AutisticStudents);
+
+        foreach (int id in _settings.StudentPositions)
         {
+            Student st = null;
+            if (id == 3) st = autisticStudents.Dequeue();
+            if (id == 2) st = adhdStudents.Dequeue();
+            if (id == 1) st = normativeStudents.Dequeue();
+            if (id == 0) { i++; continue; } // empty desk
+
             // setting the proper desk animator
             // we must search the animator prior to setting the student's position, since the deskAnimator
-            // would the the student animator instead. that's sad
+            // would get the student animator instead. that's sad
             Animator deskAnimator = _desks[i].GetComponent<Animator>();
             if (deskAnimator == null) deskAnimator = _desks[i].GetComponentInChildren<Animator>();
             st.GetComponent<StudentAnimatorController>().SetDeskAnimator(deskAnimator);

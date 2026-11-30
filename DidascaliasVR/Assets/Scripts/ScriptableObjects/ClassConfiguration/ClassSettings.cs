@@ -180,6 +180,9 @@ public class ClassSettings : ScriptableObject
     /// </summary>
     public int MaxDesksInSemiCircle { get { return _maxDesksInSemicircle; } set { _maxDesksInSemicircle = value; } }
 
+    private int[] _studentPositions;
+    public int[] StudentPositions { get { return _studentPositions; } set { _studentPositions = value; } }
+
 
 #if UNITY_EDITOR
     /// <summary>

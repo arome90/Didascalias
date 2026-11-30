@@ -1155,7 +1155,6 @@ public class StudentBehaviour : MonoBehaviour
     //}
 
     #endregion
-
     public void SetIsDistracted(bool isDistracted)
     {
         if (_isTEA)
@@ -1363,6 +1362,7 @@ public class StudentBehaviour : MonoBehaviour
         SetIsCrying(false);
         SetIsJustifying(false);
         StopBotheringTarget();
+        SetIsWrongMaterial(false);
         StopTalking();
 
         // 3. Reseta os estados visuais (olhar para a frente e parar de rir)

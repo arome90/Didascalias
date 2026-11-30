@@ -33,20 +33,20 @@ public class StudentManager : Singleton<StudentManager>
     /// </summary>
     Dictionary<string, Student> _students = null;
 
-    [SerializeField, Range(0, 1), Tooltip("Proportion of autistic students in class")]
-    private float _autisticStudentsProportion = 0.1f;
-
-    [SerializeField, Range(0, 1), Tooltip("Proportion of students with ADHD in class")]
-    private float _adhdStudentsProportion = 0.1f;
-
+    List<Student> _normativeStudents = null;
+    public List<Student> NormativeStudents => _normativeStudents;
+    
     /// <summary>
     /// Non-normative students (ADHD and Autism)
     /// </summary>
     List<Student> _nonNormativeStudents = null;
+    public List<Student> NonNormativeStudents => _nonNormativeStudents;
 
     List<Student> _adhdStudents = null;
+    public List<Student> AdhdStudents => _adhdStudents;
 
     List<Student> _autisticStudents = null;
+    public List<Student> AutisticStudents => _autisticStudents;
 
     ClassSettings _settings;
 
@@ -456,6 +456,8 @@ public class StudentManager : Singleton<StudentManager>
                 _adhdStudents.Add(st);
             }
         }
+
+        _normativeStudents = students.Except(_nonNormativeStudents).ToList();
 
         // This also adds the LLM Context
         // We use the stCopy to avoid giving Autistic and ADHD students another type
