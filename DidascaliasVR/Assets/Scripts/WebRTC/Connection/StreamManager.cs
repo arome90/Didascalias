@@ -1,18 +1,19 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Net.WebSockets;
-using System.Threading;
-using TMPro;
 using Unity.WebRTC;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using WebSocketSharp.Server;
 
 public class StreamManager : MonoBehaviour
 {
 
     #region Variables
+
+    [SerializeField]
+    private bool _startOnAwake = false;
+
     /// <summary>
     /// Instance of StreamManager (Singleton)
     /// </summary>
@@ -286,7 +287,7 @@ public class StreamManager : MonoBehaviour
     #endregion
 
     #region Monobehaviour
-    void Awake()
+    void Start()
     {
         if (Instance)
         {
@@ -304,6 +305,23 @@ public class StreamManager : MonoBehaviour
         streamingTexture.Create();
 
         SceneChanger.Instance.OnSceneChanged.AddListener(ReassignCameraTextures);
+
+        if(_startOnAwake)
+        {
+            StartCoroutine(WaitToStartConnection());
+        }
+    }
+
+    IEnumerator WaitToStartConnection()
+    {
+        yield return new WaitUntil(() => WebDashboardManager.Instance.SessionID != null);
+        StartConnections();
+    }
+
+    public void StartConnections()
+    {
+        CreateSignalingServer();
+        CreateWebSocketServer();
     }
 
     private void OnDestroy()

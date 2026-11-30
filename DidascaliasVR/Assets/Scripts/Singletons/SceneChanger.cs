@@ -17,7 +17,7 @@ public class SceneChanger : Singleton<SceneChanger>
     /// Recibe una string, que es el nombre de la anterior escena
     /// y una Scene, que es la escena cargada
     /// </summary>
-    private UnityEvent<string, Scene> _onSceneChanged;
+    private UnityEvent<string, Scene> _onSceneChanged = new UnityEvent<string, Scene>();
     
     public UnityEvent<string, Scene> OnSceneChanged { get { return _onSceneChanged; } }
 
@@ -27,12 +27,6 @@ public class SceneChanger : Singleton<SceneChanger>
     /// Una vez se cambie de escena, se limpiará dicho valor y se pondrá a string.Empty
     /// </summary>
     string newSceneName = string.Empty;
-
-    protected override void Awake()
-    {
-        base.Awake();
-        _onSceneChanged = new UnityEvent<string, Scene>();
-    }
 
     /// <summary>
     /// Cambia la escena a la dada por el parámetro en el nombre

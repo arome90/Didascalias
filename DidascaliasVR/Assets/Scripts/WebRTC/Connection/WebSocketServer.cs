@@ -50,7 +50,7 @@ public class WebSocketServerRTC : MonoBehaviour
     public async void ConnectToNode()
     {
         ws = new ClientWebSocket();
-        Uri uri = new Uri($"wss://{nodeHost}?type=unity&id={ConnectionManager.Instance.SessionID}");
+        Uri uri = new Uri($"wss://{nodeHost}?type=unity&id={WebDashboardManager.Instance.SessionID}");
         //Uri uri = new Uri($"ws://{nodeHost}:{nodePort}?type=unity&id={ConnectionManager.Instance.SessionID}");
 
         try
@@ -141,7 +141,7 @@ public class WebSocketServerRTC : MonoBehaviour
     public void Start()
     {
         StartCoroutine(WebRTC.Update());
-        LaunchServer();
+        // LaunchServer();
         ConnectToNode();
     }
 

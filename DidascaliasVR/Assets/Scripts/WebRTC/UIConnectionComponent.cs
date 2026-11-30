@@ -37,7 +37,7 @@ public class UIConnectionComponent : MonoBehaviour
 
     public void ChangeScene(string scene)
     {
-        SceneChanger.Instance?.ChangeScene(scene);
+        SceneChanger.ChangeScene(scene);
     }
 
     public void SetNumConnectionsInfo()
