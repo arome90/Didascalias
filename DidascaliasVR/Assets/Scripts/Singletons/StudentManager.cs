@@ -243,6 +243,9 @@ public class StudentManager : Singleton<StudentManager>
 
     IEnumerator GetMaterialOutAllStudentsWithDelay()
     {
+        List<Student> sts = _students.Values.ToList();
+        sts.Shuffle();
+
         foreach (Student st in _students.Values)
         {
             yield return new WaitForSeconds(UnityEngine.Random.Range(0.2f, 0.5f));
