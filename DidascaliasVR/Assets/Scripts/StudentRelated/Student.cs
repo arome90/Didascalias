@@ -154,7 +154,7 @@ public class Student : MonoBehaviour
             Debug.LogError($"Can't run a conflict because '{Name}' has already an instance running.");
         else
         {
-            _nameTag.color = Color.red;
+            // _nameTag.color = Color.red;
             _currentConflictRun = StartCoroutine(_activeConflict.Run());
         }
     }

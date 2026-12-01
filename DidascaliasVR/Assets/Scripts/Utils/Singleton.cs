@@ -15,8 +15,6 @@ using UnityEngine.SceneManagement;
 /// <typeparam name="T"> El tipo que heredará de Singleton </typeparam>
 public class Singleton<T> : MonoBehaviour where T : MonoBehaviour
 {
-    protected bool _isSceneSingleton = false;
-
     private static T _instance = null;
     public static T Instance { get { return _instance; } }
 
@@ -39,11 +37,6 @@ public class Singleton<T> : MonoBehaviour where T : MonoBehaviour
                 current = current.parent;
             }
             if(!_destroyOnLoad) DontDestroyOnLoad(current.gameObject);
-
-            if (_isSceneSingleton)
-            {
-                SceneChanger.Instance.OnSceneChanged.AddListener(DestroyOnSceneChange);
-            }
         }
         else
         {

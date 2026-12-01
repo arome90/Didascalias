@@ -377,6 +377,7 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
 
             string message = "";
             if (snapshot.HasChild("mensagem")) message = snapshot.Child("mensagem").Value.ToString();
+            else if (snapshot.HasChild("som")) message = snapshot.Child("som").Value.ToString();
 
             _mainThreadActions.Enqueue(() => ProcessFirebaseCommand(alunoAlvo, tipoConflitoWeb, message));
         }
@@ -424,7 +425,11 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         }
         if (tipoConflitoWeb == "PlaySound")
         {
-
+            if (ClassSFXManager.Exists)
+            {
+                // message = 'som'
+                ClassSFXManager.Instance.PlaySound(message);
+            }
         }
 
         Student alvo = StudentManager.Instance.GetStudent(alunoAlvo);

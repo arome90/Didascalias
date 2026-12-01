@@ -1,5 +1,6 @@
 using AYellowpaper.SerializedCollections;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -237,8 +238,14 @@ public class StudentManager : Singleton<StudentManager>
 
     public void GetMaterialOutAllStudents()
     {
+        StartCoroutine(GetMaterialOutAllStudentsWithDelay());
+    }
+
+    IEnumerator GetMaterialOutAllStudentsWithDelay()
+    {
         foreach (Student st in _students.Values)
         {
+            yield return new WaitForSeconds(UnityEngine.Random.Range(0.2f, 0.5f));
             st.Behaviour.TriggerGetMaterialOut();
         }
     }
