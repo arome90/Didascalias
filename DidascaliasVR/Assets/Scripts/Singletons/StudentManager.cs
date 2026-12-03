@@ -27,7 +27,8 @@ public class StudentManager : Singleton<StudentManager>
 
     [SerializeField,
         Tooltip("Nombres de estudiantes")]
-    StudentNames _studentNames;
+    [SerializedDictionary] 
+    SerializedDictionary <Language, StudentNames> _studentNames;
 
     /// <summary>
     /// Diccionario de estudiantes relacionados por su nombre
@@ -50,6 +51,8 @@ public class StudentManager : Singleton<StudentManager>
     public List<Student> AutisticStudents => _autisticStudents;
 
     ClassSettings _settings;
+
+    public int NumStudents => _students.Count;
 
     /// <summary>
     /// Lista de estudiantes seleccionados, sobre los que se aplicar�n las acciones
@@ -345,8 +348,8 @@ public class StudentManager : Singleton<StudentManager>
         DestroyStudents();
         List<Student> students = new List<Student>();
 
-        List<string> boyNames = _studentNames.BoyNames;
-        List<string> girlNames = _studentNames.GirlNames;
+        List<string> boyNames = _studentNames[LanguageManager.ActiveLanguage].BoyNames;
+        List<string> girlNames = _studentNames[LanguageManager.ActiveLanguage].GirlNames;
 
         int numBoys = 0;
         int numGirls = 0;

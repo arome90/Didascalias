@@ -414,37 +414,91 @@ public class ClassManager : Singleton<ClassManager>
         Queue<Student> adhdStudents =       new Queue<Student>(StudentManager.Instance.AdhdStudents);
         Queue<Student> autisticStudents =   new Queue<Student>(StudentManager.Instance.AutisticStudents);
 
-        foreach (int id in _settings.StudentPositions)
+        if (_settings.StudentPositions.Length == 0)
         {
-            Student st = null;
-            if (id == 3) st = autisticStudents.Dequeue();
-            if (id == 2) st = adhdStudents.Dequeue();
-            if (id == 1) st = normativeStudents.Dequeue();
-            if (id == 0) { i++; continue; } // empty desk
+            foreach(GameObject desk in _desks)
+            {
+                Student st = null;
+                if (autisticStudents.TryDequeue(out st) ||
+                    adhdStudents.TryDequeue(out st) ||
+                    normativeStudents.TryDequeue(out st))
+                {
+                    SetStudentToDesk(st, desk);
+                }
+            }
+        }
+        else
+        {
+            if (_settings.StudentPositions.Length < StudentManager.Instance.NumStudents)
+            {
+                // Contamos cuantos estudiantes de cada tipo ya tienen posicion asignada
+                int assignedNormative = 0, assignedAdhd = 0, assignedAutistic = 0;
+                foreach (int id in _settings.StudentPositions)
+                {
+                    switch (id)
+                    {
+                        case 3: ++assignedAutistic; break;
+                        case 2: ++assignedAdhd; break;
+                        case 1: ++assignedNormative; break;
+                    }
+                }
 
-            // setting the proper desk animator
-            // we must search the animator prior to setting the student's position, since the deskAnimator
-            // would get the student animator instead. that's sad
-            Animator deskAnimator = _desks[i].GetComponent<Animator>();
-            if (deskAnimator == null) deskAnimator = _desks[i].GetComponentInChildren<Animator>();
-            st.GetComponent<StudentAnimatorController>().SetDeskAnimator(deskAnimator);
+                // Añadimos al final las posiciones de los estudiantes que faltan por asignar,
+                // con el mismo orden de prioridad que cuando no hay posiciones (autistas, TDAH, normativos)
+                List<int> positions = new List<int>(_settings.StudentPositions);
+                int missingAutistic =  Mathf.Max(0, autisticStudents.Count  - assignedAutistic);
+                int missingAdhd =      Mathf.Max(0, adhdStudents.Count      - assignedAdhd);
+                int missingNormative = Mathf.Max(0, normativeStudents.Count - assignedNormative);
 
-            st.Desk = _desks[i].GetComponent<Desk>();
-            st.OriginalDesk = st.Desk;
+                for (int k = 0; k < missingAutistic  && positions.Count < _desks.Count; ++k) positions.Add(3);
+                for (int k = 0; k < missingAdhd      && positions.Count < _desks.Count; ++k) positions.Add(2);
+                for (int k = 0; k < missingNormative && positions.Count < _desks.Count; ++k) positions.Add(1);
 
-            // setting position
-            st.transform.parent = st.Desk.StudentPosition;
-            st.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (missingAutistic + missingAdhd + missingNormative > positions.Count - _settings.StudentPositions.Length)
+                    Didascalia.Utils.Log.Warning("Not enough desks to place all the remaining students", this);
 
-            // setting up navigation/pathfinding
-            NavMeshAgent agent = st.GetComponent<NavMeshAgent>();
-            agent.Warp(st.transform.position);
-            agent.enabled = true;
+                _settings.StudentPositions = positions.ToArray();
+            }
 
-            i++; // since there are always more desks than students, this is fine :)
+            foreach (int id in _settings.StudentPositions)
+            {
+                Student st = null;
+                switch (id)
+                {
+                    case 3: st = autisticStudents.Dequeue(); break;
+                    case 2: st = adhdStudents.Dequeue(); break;
+                    case 1: st = normativeStudents.Dequeue(); break;
+                    default: ++i; continue; // no need for break -> 'continue' skips to the next iteration
+                }
+                if (st != null) SetStudentToDesk(st, _desks[i]);
+
+                i++; // since there are always more desks than students, this is fine :)
+            }
         }
 
         FindAnyObjectByType<NavMeshSurface>().BuildNavMesh();
+    }
+
+    private void SetStudentToDesk(Student st, GameObject desk)
+    {
+        // setting the proper desk animator
+        // we must search the animator prior to setting the student's position, since the deskAnimator
+        // would get the student animator instead. that's sad
+        Animator deskAnimator = desk.GetComponent<Animator>();
+        if (deskAnimator == null) deskAnimator = desk.GetComponentInChildren<Animator>();
+        st.GetComponent<StudentAnimatorController>().SetDeskAnimator(deskAnimator);
+
+        st.Desk = desk.GetComponent<Desk>();
+        st.OriginalDesk = st.Desk;
+
+        // setting position
+        st.transform.parent = st.Desk.StudentPosition;
+        st.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+        // setting up navigation/pathfinding
+        NavMeshAgent agent = st.GetComponent<NavMeshAgent>();
+        agent.Warp(st.transform.position);
+        agent.enabled = true;
     }
 
     public void SendData(string action, string type, List<string> alumnxs)
