@@ -63,10 +63,10 @@ public struct InitialMessageData
     public string deviceID;
 
     /// <summary>
-    /// Constructor para el mensaje inicial con los datos de los alumnos y el cat�logo de opciones.
+    /// Constructor para el mensaje inicial con los datos de los alumnos y el cat logo de opciones.
     /// </summary>
     /// <param name="students">Alumnos represntados para formato web</param>
-    /// <param name="cat">El cat�logo de opciones disponibles</param>
+    /// <param name="cat">El cat logo de opciones disponibles</param>
     public InitialMessageData(WebStudent[] students, WebOptions options)
     {
         //horaClase = hora;
@@ -94,7 +94,7 @@ public enum WebEventType
 {
     // special
     Message = -1,
-    
+
     // original
     Disrespect = 0,
     SitTogether,
@@ -148,10 +148,10 @@ public struct WebMessage
     public string deviceID; // no cambiar nombre
 
     /// <summary>
-    /// Constructor para enviar un mensaje con tipo, sesi�n y datos.
+    /// Constructor para enviar un mensaje con tipo, sesi n y datos.
     /// </summary>
     /// <param name="messageType">El tipo de mensaje</param>
-    /// <param name="sessionId">El ID de la sesi�n</param>
+    /// <param name="sessionId">El ID de la sesi n</param>
     /// <param name="dat">Los datos del mensaje</param>
     public WebMessage(SentWebMessageType messageType, string sessionId, object dat)
     {
@@ -172,7 +172,7 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     const uint WebEventTypeConflictCount = 9;
 
     [SerializeField]
-    string _initialUrl = "wss://cyclops-dev.uab.cat/game/";
+    string _initialBaseUrl = "cyclops-dev.uab.cat";
 
     string _currentUrl;
 
@@ -206,6 +206,14 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// </summary>
     public string SessionID { get { return _sessionID; } }
 
+    private string _baseURL = null;
+    private const string _sessionURLSufix = "/game/";
+    private const string _dataURLSufix = "/data/vr";
+
+    private string GetWebSocketURL() { return "wss://" + _baseURL + _sessionURLSufix; }
+    private string GetDataApiURL() { return "https://" + _baseURL + _dataURLSufix; }
+
+
     [SerializeField]
     private UnityEvent<ReceivedWebMessage> _onWebEventCalled;
 
@@ -214,7 +222,9 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
 
     private void Start()
     {
-        ResetConnection(_initialUrl);
+        SetBaseURL(_initialBaseUrl.Trim('/'));
+
+        ResetConnection(GetWebSocketURL());
         _clientID = SystemInfo.deviceUniqueIdentifier;
     }
 
@@ -248,7 +258,7 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
             }
         }
 
-        Instance._socket = new WebSocket(url != null && url != String.Empty ? url : Instance._initialUrl);
+        Instance._socket = new WebSocket(url != null && url != String.Empty ? url : Instance.GetWebSocketURL());
 
         Instance._socket.OnOpen += Instance.OnOpen;
         Instance._socket.OnMessage += Instance.OnMessage;
@@ -478,13 +488,18 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
         StartCoroutine(SendJsonDataCoroutine(jsonData));
     }
 
+    public void SetBaseURL(string newURL)
+    {
+        _baseURL = newURL;
+    }
+
     /// <summary>
     /// Corrutina que manda una Web Request a la URL designad
     /// </summary>
     /// <param name="jsonData"> Datos a enviar en formato JSON </param>
     private IEnumerator SendJsonDataCoroutine(string jsonData)
     {
-        using (UnityWebRequest www = UnityWebRequest.Post("https://cyclops-dev.uab.cat/data/vr", jsonData, "application/json"))
+        using (UnityWebRequest www = UnityWebRequest.Post(GetDataApiURL(), jsonData, "application/json"))
         {
             yield return www.SendWebRequest();
 
@@ -510,8 +525,8 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// Intenta deserializar el mensaje recibido en un objeto ReceivedWebMessage.
     /// </summary>
     /// <param name="data">Datos del mensaje en formato JSON.</param>
-    /// <param name="message">Referencia al objeto MessageReceived donde se almacenar� el mensaje deserializado.</param>
-    /// <returns>True si el mensaje se deserializ� correctamente, False en caso contrario.</returns>
+    /// <param name="message">Referencia al objeto MessageReceived donde se almacenar  el mensaje deserializado.</param>
+    /// <returns>True si el mensaje se deserializ  correctamente, False en caso contrario.</returns>
     private bool TryDeserializeMessage(string data, ref ReceivedWebMessage message)
     {
         try
