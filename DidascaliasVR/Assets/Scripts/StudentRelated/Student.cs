@@ -298,6 +298,12 @@ public class Student : MonoBehaviour
             _nameTag = GetComponentInChildren<TextMeshProUGUI>();
             if (!_nameTag) Debug.LogError("No name tag found in student");
         }
+
+        // el nombre sigue la cabeza y sube cuanto más lejos está el estudiante del jugador.
+        // Normalmente el prefab base ya trae el componente configurado; esto es solo una red de seguridad
+        if (_nameTag && !TryGetComponent<NameTagFollow>(out _))
+            gameObject.AddComponent<NameTagFollow>();
+
         _agent = GetComponent<NavMeshAgent>();
 
         _audioSource = GetComponent<AudioSource>();
