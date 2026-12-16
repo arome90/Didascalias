@@ -7,14 +7,17 @@ using Didascalia;
 public class MicrophoneInputHandler : MonoBehaviour
 {
     [Header("Configuración de Escucha Libre")]
-    [Tooltip("Sensibilidad del micrófono (ej: 0.02). Aumentar si hay ruido de fondo.")]
-    public float volumeLimit = 0.02f;
+    [Tooltip("Umbral para iniciar la grabación (evita falsos positivos por ruido).")]
+    public float startVolumeLimit = 0.015f;
+
+    [Tooltip("Umbral para mantener la grabación activa (evita cortes entre palabras o sílabas suaves).")]
+    public float continueVolumeLimit = 0.005f;
 
     [Tooltip("Segundos de silencio para asumir que el usuario ha terminado de hablar.")]
-    public float maxSilenceTime = 1.5f;
+    public float maxSilenceTime = 1.8f;
 
     [Tooltip("Duración máxima de la grabación en segundos.")]
-    public int maxRecordTime = 15;
+    public int maxRecordTime = 30;
 
     [Header("Telemetría de Voz")]
     [Tooltip("Activar el envío continuo de métricas de voz a la telemetría.")]
@@ -84,19 +87,26 @@ public class MicrophoneInputHandler : MonoBehaviour
             }
         }
 
-        // El usuario EMPIEZA a hablar
-        if (!isTalking && volume > volumeLimit)
+        // INICIO DE HABLA: exige superar el umbral alto
+        if (!isTalking && volume > startVolumeLimit)
         {
             isTalking = true;
             silenceCounter = 0f;
             OnSpeechStarted?.Invoke("User");
-            Debug.Log("[MicrophoneHandler] Voz detectada. Grabando...");
+            Debug.Log($"[MicrophoneHandler] Voz detectada (Vol: {volume:F4}). Grabando...");
 
             Microphone.End(microphoneID);
             commandClip = Microphone.Start(microphoneID, false, maxRecordTime, 16000);
         }
-        // El usuario hace SILENCIO tras hablar
-        else if (isTalking && volume < volumeLimit)
+
+        // CONTINUACIÓN DE HABLA: basta con superar el umbral bajo
+        else if (isTalking && volume >= continueVolumeLimit)
+        {
+            silenceCounter = 0f;
+        }
+
+        // SILENCIO DURANTE EL HABLA: solo suma si cae por debajo del umbral bajo
+        else if (isTalking && volume < continueVolumeLimit)
         {
             silenceCounter += Time.deltaTime;
 
@@ -113,17 +123,13 @@ public class MicrophoneInputHandler : MonoBehaviour
                 ProcessAndEmitAudio(posicionFinal);
             }
         }
-        // El usuario CONTINÚA hablando
-        else if (isTalking && volume >= volumeLimit)
-        {
-            silenceCounter = 0f;
-        }
     }
 
     private float GetMicrophoneVolume()
     {
         int position = Microphone.GetPosition(microphoneID);
-        int sampleSize = 256;
+        //int sampleSize = 256;
+        int sampleSize = 512;
 
         if (position < sampleSize) return 0;
 
@@ -250,6 +256,11 @@ public class MicrophoneInputHandler : MonoBehaviour
         }
         else
         {
+            if (ConversationalFlowAnalyzer.Instance != null)
+            {
+                ConversationalFlowAnalyzer.Instance.CompleteTeacherTurn("[Audio vacío]", 0f, 0f);
+            }
+
             ResumeListening();
         }
     }

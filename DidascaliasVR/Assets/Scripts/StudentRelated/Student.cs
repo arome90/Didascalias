@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using Didascalia;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Chico (0) o Chica (1) (de momento)
@@ -238,27 +239,37 @@ public class Student : MonoBehaviour
 
         Didascalia.Utils.Log.Message(Name + " speaks: " + speak, this);
 
-        // Notificar inicio de habla del estudiante
-        if (ConversationalFlowAnalyzer.Instance != null)
+        if (AzureTextToSpeech.Instance != null)
         {
-            ConversationalFlowAnalyzer.Instance.OnSpeakerStarted(Name);
+            ChangeColorOnSpeak();
+            await AzureTextToSpeech.Instance.Speak(speak, Voice, _audioSource);
         }
 
-        try
+        // Comprobar si el AudioSource está reproduciendo voz real
+        if (_audioSource != null && _audioSource.isPlaying)
         {
-            if (AzureTextToSpeech.Instance != null)
-            {
-
-                ChangeColorOnSpeak();
-                await AzureTextToSpeech.Instance.Speak(speak, Voice, _audioSource);
-            }
-        }
-        finally
-        {
-            // Notificar fin de habla garantizando que se ejecute al terminar el audio
+            // El alumno empieza a hablar (emitir sonido)
             if (ConversationalFlowAnalyzer.Instance != null)
             {
-                ConversationalFlowAnalyzer.Instance.OnSpeakerEnded(Name);
+                ConversationalFlowAnalyzer.Instance.OnSpeakerStarted(Name, speak);
+            }
+
+            try
+            {
+                // Esperamos frame a frame mientras el AudioSource siga sonando
+                // (Comprobamos this != null por si se cambia de escena a mitad de frase)
+                while (this != null && _audioSource != null && _audioSource.isPlaying)
+                {
+                    await Task.Yield();
+                }
+            }
+            finally
+            {
+                // El alumno termina de hablar (emitir sonido)
+                if (ConversationalFlowAnalyzer.Instance != null)
+                {
+                    ConversationalFlowAnalyzer.Instance.OnSpeakerEnded(Name);
+                }
             }
         }
     }

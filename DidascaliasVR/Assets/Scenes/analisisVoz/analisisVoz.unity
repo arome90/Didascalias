@@ -7810,6 +7810,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Didascalia.ConversationalFlowAnalyzer
   micHandler: {fileID: 0}
+  sttTimeoutSeconds: 10
 --- !u!114 &988682750
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9922,6 +9923,14 @@ PrefabInstance:
     - target: {fileID: 894428589596689817, guid: 977cb98dccd634b48a7dfc0b875d691d, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043306247768587859, guid: 977cb98dccd634b48a7dfc0b875d691d, type: 3}
+      propertyPath: maxRecordTime
+      value: 30
+      objectReference: {fileID: 0}
+    - target: {fileID: 1043306247768587859, guid: 977cb98dccd634b48a7dfc0b875d691d, type: 3}
+      propertyPath: maxSilenceTime
+      value: 1.8
       objectReference: {fileID: 0}
     - target: {fileID: 2226324136122152288, guid: 977cb98dccd634b48a7dfc0b875d691d, type: 3}
       propertyPath: m_Name

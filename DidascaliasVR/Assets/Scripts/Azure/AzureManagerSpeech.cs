@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -50,6 +49,10 @@ public class AzureManagerSpeech : MonoBehaviour
         if (!useAzure)
         {
             Debug.LogWarning("[Azure Speech] 'useAzure' está DESACTIVADO. Audio capturado correctamente pero NO enviado a la nube.");
+
+            // Liberar el TurnData pendiente aunque no se llame a Azure
+            if (ConversationalFlowAnalyzer.Instance != null)
+                ConversationalFlowAnalyzer.Instance.CompleteTeacherTurn("[Modo prueba: STT desactivado]", 0f, 0f);
             
             if (displayText != null) 
                 displayText.text = "[Modo prueba: Audio capturado localmente]";
@@ -88,13 +91,19 @@ public class AzureManagerSpeech : MonoBehaviour
                     Debug.Log($"[Texto Reconocido]: {respuesta.DisplayText}");
 
                     // Cálculo de métricas prosódicas de tasa de habla (Speech Rate)
-                    float wpm = CalculateWordsPerMinute(respuesta.DisplayText, durationSeconds);
-                    float sps = CalculateSyllablesPerSecond(respuesta.DisplayText, durationSeconds);
+                    float wpm = ConversationalFlowAnalyzer.CalculateWordsPerMinute(respuesta.DisplayText, durationSeconds);
+                    float sps = ConversationalFlowAnalyzer.CalculateSyllablesPerSecond(respuesta.DisplayText, durationSeconds);
+
+                    // Completar y enviar el TurnData unificado del docente
+                    if (ConversationalFlowAnalyzer.Instance != null)
+                    {
+                        ConversationalFlowAnalyzer.Instance.CompleteTeacherTurn(respuesta.DisplayText, wpm, sps);
+                    }
 
                     Debug.Log($"[Prosodia] Duración: {durationSeconds:F2}s | WPM: {wpm:F1} | SPS: {sps:F2}");
 
                     // Guardar la transcripción en la sesión persistente
-                    SaveSpeechToPersistence(respuesta.DisplayText, "Success", durationSeconds, wpm, sps);
+                    // SaveSpeechToPersistence(respuesta.DisplayText, "Success", durationSeconds, wpm, sps);
                     
                     if (cluController != null && cluController.enabled) 
                         cluController.SendAzureCommand(respuesta.DisplayText);
@@ -102,13 +111,22 @@ public class AzureManagerSpeech : MonoBehaviour
                     if (displayText != null) 
                         displayText.text = respuesta.DisplayText;
                 }
+                else
+                {
+                    // Si Azure respondió OK pero no reconoció palabras (ej. un suspiro o golpe)
+                    if (ConversationalFlowAnalyzer.Instance != null)
+                        ConversationalFlowAnalyzer.Instance.CompleteTeacherTurn("[Ininteligible / Ruido]", 0f, 0f);
+                }
             }
             else
             {
                 Debug.LogError($"[Azure Speech] Error en la nube: {request.error}");
 
+                if (ConversationalFlowAnalyzer.Instance != null)
+                    ConversationalFlowAnalyzer.Instance.CompleteTeacherTurn($"[Error STT: {request.error}]", 0f, 0f);
+
                 // Guarda también los intentos fallidos si se requiere trazabilidad
-                SaveSpeechToPersistence($"[Error]: {request.error}", "Error", durationSeconds, 0f, 0f);
+                // SaveSpeechToPersistence($"[Error]: {request.error}", "Error", durationSeconds, 0f, 0f);
             }
 
             // Notifica al micrófono que la petición terminó y puede volver a escuchar
@@ -119,47 +137,47 @@ public class AzureManagerSpeech : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Calcula Palabras por Minuto (WPM).
-    /// Rango docente normal: 130 - 160 WPM.
-    /// </summary>
-    private float CalculateWordsPerMinute(string text, float durationSeconds)
-    {
-        if (durationSeconds <= 0f || string.IsNullOrWhiteSpace(text)) return 0f;
+    // /// <summary>
+    // /// Calcula Palabras por Minuto (WPM).
+    // /// Rango docente normal: 130 - 160 WPM.
+    // /// </summary>
+    // private float CalculateWordsPerMinute(string text, float durationSeconds)
+    // {
+    //     if (durationSeconds <= 0f || string.IsNullOrWhiteSpace(text)) return 0f;
 
-        string[] words = text.Split(new char[] { ' ', '.', ',', '!', '?' }, StringSplitOptions.RemoveEmptyEntries);
-        float minutes = durationSeconds / 60f;
+    //     string[] words = text.Split(new char[] { ' ', '.', ',', '!', '?' }, StringSplitOptions.RemoveEmptyEntries);
+    //     float minutes = durationSeconds / 60f;
 
-        return (float)Math.Round(words.Length / minutes, 2);
-    }
+    //     return (float)Math.Round(words.Length / minutes, 2);
+    // }
 
-    /// <summary>
-    /// Estimación aproximada de Sílabas por Segundo (SPS)
-    /// contando los grupos vocálicos del texto transcrito.
-    /// Rango docente óptimo en español: 4.5 - 6.5 SPS.
-    /// </summary>
-    private float CalculateSyllablesPerSecond(string text, float durationSeconds)
-    {
-        if (durationSeconds <= 0f || string.IsNullOrWhiteSpace(text)) return 0f;
+    // /// <summary>
+    // /// Estimación aproximada de Sílabas por Segundo (SPS)
+    // /// contando los grupos vocálicos del texto transcrito.
+    // /// Rango docente óptimo en español: 4.5 - 6.5 SPS.
+    // /// </summary>
+    // private float CalculateSyllablesPerSecond(string text, float durationSeconds)
+    // {
+    //     if (durationSeconds <= 0f || string.IsNullOrWhiteSpace(text)) return 0f;
 
-        // Expresión regular para contar núcleos vocálicos en español
-        MatchCollection matches = Regex.Matches(text.ToLower(), @"[aáeéiíoóuúü]+");
-        int estimatedSyllables = matches.Count;
+    //     // Expresión regular para contar núcleos vocálicos en español
+    //     MatchCollection matches = Regex.Matches(text.ToLower(), @"[aáeéiíoóuúü]+");
+    //     int estimatedSyllables = matches.Count;
 
-        return (float)Math.Round(estimatedSyllables / durationSeconds, 2);
-    }
+    //     return (float)Math.Round(estimatedSyllables / durationSeconds, 2);
+    // }
 
     /// <summary>
     /// Instancia SpeechData y la envía al GameDataManager
     /// </summary>
-    private void SaveSpeechToPersistence(string text, string status, float duration, float wpm, float sps)
-    {
-        if (GameDataManager.Instance != null)
-        {
-            SpeechData speechSample = new SpeechData(text, duration, wpm, sps, status);
-            GameDataManager.Instance.SendData(speechSample);
-        }
-    }
+    // private void SaveSpeechToPersistence(string text, string status, float duration, float wpm, float sps)
+    // {
+    //     if (GameDataManager.Instance != null)
+    //     {
+    //         SpeechData speechSample = new SpeechData(text, duration, wpm, sps, status);
+    //         GameDataManager.Instance.SendData(speechSample);
+    //     }
+    // }
 }
 
 [Serializable]

@@ -36,24 +36,24 @@ namespace Didascalia
         }
     }
 
-    [Serializable]
-    public class SpeechData : BaseData
-    {
-        public string TranscribedText;
-        public string RecognitionStatus;
-        public float DurationSeconds;
-        public float WordsPerMinute;
-        public float SyllablesPerSecond;
+    // [Serializable]
+    // public class SpeechData : BaseData
+    // {
+    //     public string TranscribedText;
+    //     public string RecognitionStatus;
+    //     public float DurationSeconds;
+    //     public float WordsPerMinute;
+    //     public float SyllablesPerSecond;
 
-        public SpeechData(string text, float durationSeconds, float wpm, float sps, string status = "Success")
-        {
-            TranscribedText = text;
-            RecognitionStatus = status;
-            DurationSeconds = durationSeconds;
-            WordsPerMinute = wpm;
-            SyllablesPerSecond = sps;
-        }
-    }
+    //     public SpeechData(string text, float durationSeconds, float wpm, float sps, string status = "Success")
+    //     {
+    //         TranscribedText = text;
+    //         RecognitionStatus = status;
+    //         DurationSeconds = durationSeconds;
+    //         WordsPerMinute = wpm;
+    //         SyllablesPerSecond = sps;
+    //     }
+    // }
 
     [Serializable]
     public class PlayerData : BaseData
@@ -85,20 +85,60 @@ namespace Didascalia
         }
     }
 
+    // OLD
+    // [Serializable]
+    // public class TurnData : BaseData
+    // {
+    //     public string Speaker;          // "Teacher" o "Student"
+    //     public float TurnDuration;      // Duración del turno en segundos
+    //     public float LatencyFromPrior;  // Wait Time respecto al turno anterior (en segundos)
+    //     public bool WasInterruption;    // ¿Interrumpió al otro hablante?
+
+    //     public TurnData(string speaker, float duration, float latency, bool wasInterruption)
+    //     {
+    //         Speaker = speaker;
+    //         TurnDuration = duration;
+    //         LatencyFromPrior = latency;
+    //         WasInterruption = wasInterruption;
+    //     }
+    // }
+
     [Serializable]
     public class TurnData : BaseData
     {
-        public string Speaker;          // "Teacher" o "Student"
-        public float TurnDuration;      // Duración del turno en segundos
-        public float LatencyFromPrior;  // Wait Time respecto al turno anterior (en segundos)
-        public bool WasInterruption;    // ¿Interrumpió al otro hablante?
+        public string Speaker;
+        public float StartTime;        // Tiempo relativo de inicio (Time.time en segundos)
+        public float EndTime;          // Tiempo relativo de fin (Time.time en segundos)
+        public float TurnDuration;     // Duración total (EndTime - StartTime)
+        public float LatencyFromPrior; // Wait Time desde que terminó el anterior
+        public bool WasInterruption;   // True si empezó mientras otro hablaba
+        public string SpokenText;      // Texto dicho (en alumnos viene directo de Speak; en Teacher puede enlazarse)
+        //public string RecognitionStatus;
+        public float WordsPerMinute;
+        public float SyllablesPerSecond;
 
-        public TurnData(string speaker, float duration, float latency, bool wasInterruption)
+        public TurnData(
+            string speaker,
+            float startTime,
+            float endTime,
+            float duration,
+            float latency,
+            bool wasInterruption,
+            //string status = "Success",
+            string spokenText = "",
+            float wpm = 0f,
+            float sps = 0f)
         {
             Speaker = speaker;
+            StartTime = startTime;
+            EndTime = endTime;
             TurnDuration = duration;
             LatencyFromPrior = latency;
             WasInterruption = wasInterruption;
+            SpokenText = spokenText;
+            //RecognitionStatus = status;
+            WordsPerMinute = wpm;
+            SyllablesPerSecond = sps;
         }
     }
 
