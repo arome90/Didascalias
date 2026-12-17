@@ -5,6 +5,7 @@ using Firebase.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -22,6 +23,63 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
     [Tooltip("A ID da sala atual no banco de dados")]
     [HideInInspector]
     public string ClassroomID = "";
+
+    string _userEmail = null;
+    Task<string> _userEmailTask = null;
+    string _userEmailClassroomID = null;
+
+    /// <summary>
+    /// Email del usuario conectado, si ya se ha descargado (si no, null).
+    /// No bloquea nunca: para esperar a tenerlo usa <see cref="GetUserEmailAsync"/>.
+    ///
+    /// Antes hacia GetEmailAsync(...).Result, que colgaba el juego: .Result bloquea el hilo principal
+    /// esperando a la Task, pero la Task (por sus 'await') necesita volver al hilo principal para
+    /// terminar -> deadlock.
+    /// </summary>
+    public string UserEmail => _userEmail;
+
+    /// <summary>
+    /// Devuelve el email del usuario conectado a la sala actual, descargandolo de Firebase si hace falta.
+    /// Las llamadas simultaneas comparten la misma peticion.
+    /// </summary>
+    public Task<string> GetUserEmailAsync()
+    {
+        if (string.IsNullOrEmpty(ClassroomID)) return Task.FromResult<string>(null);
+
+        if (_userEmailClassroomID != ClassroomID)
+        {
+            // ha cambiado la sala: el email cacheado ya no vale
+            _userEmailClassroomID = ClassroomID;
+            _userEmail = null;
+            _userEmailTask = null;
+        }
+
+        if (_userEmail != null) return Task.FromResult(_userEmail);
+        if (_userEmailTask == null) _userEmailTask = FetchFacilitatorEmailAsync(ClassroomID);
+        return _userEmailTask;
+    }
+
+    private async Task<string> FetchFacilitatorEmailAsync(string classroomId)
+    {
+        string email = null;
+        try
+        {
+            email = await GetEmailAsync(classroomId);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError($"[Firebase] Couldn't get the user email for room {classroomId}: {e}");
+        }
+
+        if (classroomId == ClassroomID)
+        {
+            _userEmail = email;
+            // si no se ha encontrado (o ha fallado) se permite reintentar en la siguiente llamada
+            if (email == null) _userEmailTask = null;
+        }
+        return email;
+    }
+
 
     private DatabaseReference _dbReference;
     private bool _firebaseReady = false;
@@ -71,11 +129,30 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         });
     }
 
-    /// <summary>
-    /// Consulta diretamente o Firebase para identificar a sala associada ao ID deste óculos.
-    /// Elimina a dependência estrita do PlayerPrefs.
-    /// </summary>
-    public void FetchClassroomIDFromFirebase(Action onComplete = null)
+
+    // 1) ID del participante de la sala/sesión
+    async Task<string> GetEmailAsync(string salaId)
+    {
+        var db = FirebaseDatabase.DefaultInstance.RootReference;
+
+        var pSnap = await db.Child("classroom_configs").Child(salaId)
+                            .Child("facilitadorId").GetValueAsync();
+        if (!pSnap.Exists) return null;
+        string participantId = pSnap.Value.ToString();
+
+        // 2) Usuario por clave directa
+        var uSnap = await db.Child("usuarios").Child(participantId).GetValueAsync();
+        if (uSnap.Exists && uSnap.Child("email").Exists)
+            return uSnap.Child("email").Value.ToString();
+
+        return null;
+    }
+
+/// <summary>
+/// Consulta diretamente o Firebase para identificar a sala associada ao ID deste óculos.
+/// Elimina a dependência estrita do PlayerPrefs.
+/// </summary>
+public void FetchClassroomIDFromFirebase(Action onComplete = null)
     {
         if (!_firebaseReady || _dbReference == null) return;
 
@@ -113,6 +190,7 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
                     ClassroomID = mostRecentRoom.Key;
 
                     ListenForEventsOnCurrentClassroom();
+                    _ = GetUserEmailAsync(); // se descarga ya, sin bloquear
 
                     Debug.Log($"<color=#00FF00>[Firebase]</color> Sala identificada via Query direta: {ClassroomID}");
                 }
@@ -126,14 +204,62 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         });
     }
 
+    // Referencia en la que estamos suscritos a ChildAdded. Hay que guardarla porque cada llamada a
+    // Child(...) crea un objeto nuevo, y hacer -= sobre otro objeto no quita la suscripcion.
+    private DatabaseReference _commandsRef = null;
+    private string _commandsClassroomID = null;
+
+    // Claves de comandos que no hay que procesar: los que ya estaban en la base de datos al empezar
+    // a escuchar (de sesiones anteriores) y los que ya se han procesado en esta sesion.
+    private readonly HashSet<string> _handledCommandKeys = new HashSet<string>();
+
+    /// <summary>
+    /// Empieza a escuchar los comandos nuevos de 'comando_facilitador' de la sala actual.
+    ///
+    /// ChildAdded de Firebase se dispara tambien para todos los hijos que YA existen al suscribirse,
+    /// asi que antes de suscribirnos leemos los comandos que hay y los marcamos como ya gestionados.
+    /// Cualquier comando que llegue despues de esa lectura no estara en la lista y se procesara.
+    /// </summary>
     private void ListenForEventsOnCurrentClassroom()
     {
-        DatabaseReference roomRef = _dbReference.Child("classroom_configs").Child(ClassroomID);
+        if (_dbReference == null || string.IsNullOrEmpty(ClassroomID)) return;
 
-        // por si acaso ya estab añadido a esta room en concreto ??
-        roomRef.Child("comando_facilitador").ChildAdded -= OnCommandReceived;
+        // ya estamos escuchando esta sala: volver a suscribirse repetiria todos los comandos
+        if (_commandsRef != null && _commandsClassroomID == ClassroomID) return;
 
-        roomRef.Child("comando_facilitador").ChildAdded += OnCommandReceived;
+        StopListeningForCommands();
+
+        string classroomId = ClassroomID;
+        DatabaseReference commandsRef = _dbReference.Child("classroom_configs").Child(classroomId).Child("comando_facilitador");
+        _commandsRef = commandsRef;
+        _commandsClassroomID = classroomId;
+        _handledCommandKeys.Clear();
+
+        commandsRef.GetValueAsync().ContinueWithOnMainThread(task =>
+        {
+            // mientras esperabamos se ha cambiado de sala o se ha dejado de escuchar
+            if (_commandsRef != commandsRef) return;
+
+            if (task.IsFaulted || task.IsCanceled)
+            {
+                Debug.LogWarning($"<color=orange>[Firebase]</color> Couldn't read previous commands of room {classroomId}, all of them will be processed: {task.Exception}");
+            }
+            else
+            {
+                foreach (DataSnapshot command in task.Result.Children)
+                    _handledCommandKeys.Add(command.Key);
+            }
+
+            commandsRef.ChildAdded += OnCommandReceived;
+            Debug.Log($"<color=#00FF00>[Firebase]</color> Listening for commands in room {classroomId} ({_handledCommandKeys.Count} previous commands ignored).");
+        });
+    }
+
+    private void StopListeningForCommands()
+    {
+        if (_commandsRef != null) _commandsRef.ChildAdded -= OnCommandReceived;
+        _commandsRef = null;
+        _commandsClassroomID = null;
     }
 
     private void Update()
@@ -204,7 +330,7 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         DatabaseReference roomRef = _dbReference.Child("classroom_configs").Child(ClassroomID);
 
         roomRef.Child("situacao_atual").Child("ativo").SetValueAsync("nao");
-        roomRef.Child("comando_facilitador").ChildAdded -= OnCommandReceived;
+        StopListeningForCommands();
         roomRef.Child("comando_facilitador").RemoveValueAsync();
 
         Debug.Log("<color=#FF0000>[Firebase]</color> Sessão encerrada e dados limpos.");
@@ -287,6 +413,7 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
 
                                ClassroomID = mostRecentRoom.Key; // Atualiza a variável na memória imediatamente!
                                ListenForEventsOnCurrentClassroom();
+                               _ = GetUserEmailAsync(); // se descarga ya, sin bloquear
 
                                result.settings = ReadClassSettings(mostRecentRoom);
                                result.wasSuccesful = true;
@@ -321,10 +448,18 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
                     result.errorText = string.Empty;
                     result.database = _dbReference.Child("classroom_configs").Child(ClassroomID);
 
+
                     action.Invoke(result);
                 }
             });
         }
+
+    }
+
+    public void SetStreamingPin(string pin)
+    {
+        DatabaseReference roomRef = _dbReference.Child("classroom_configs").Child(ClassroomID);
+        roomRef.Child("pinStreaming").SetValueAsync(pin);
     }
 
     private ClassSettings ReadClassSettings(DataSnapshot room)
@@ -367,6 +502,9 @@ public class FirebaseClassroomManager : Singleton<FirebaseClassroomManager>
         if (args.DatabaseError != null) return;
 
         DataSnapshot snapshot = args.Snapshot;
+
+        // comando anterior a la sesion o ya procesado
+        if (!_handledCommandKeys.Add(snapshot.Key)) return;
 
         if (snapshot.HasChild("tipo_conflito"))
         {

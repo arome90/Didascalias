@@ -215,8 +215,6 @@ public class StudentBehaviour : MonoBehaviour
 
     public StudentState State { get { return _state; } }
 
-    private PlayerResolutionToConflict _currentPlayerResolution = PlayerResolutionToConflict.None;
-
     // this will affect the student's reaction when a conflict is resolved (positively, neutrally or badly)
     BehaviourPattern _behaviourPattern;
 
@@ -335,16 +333,6 @@ public class StudentBehaviour : MonoBehaviour
 #if UNITY_EDITOR
         if (_debugStateText != null) _debugStateText.SetText(_state.ToString());
 #endif
-    }
-
-    public void SitDownStudent()
-    {
-        OnSitDownRequested.Invoke();
-    }
-
-    public void ExpelStudent()
-    {
-        OnExpellingRequested.Invoke();
     }
 
     public void StopLookingToSide()

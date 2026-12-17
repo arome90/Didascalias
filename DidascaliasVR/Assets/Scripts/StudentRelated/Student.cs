@@ -233,17 +233,28 @@ public class Student : MonoBehaviour
 
     public async void Speak(string speak)
     {
-        // Didascalia.Utils.Log.Message(Name + " speaks: "+ speak, this);
-        // if (AzureTextToSpeech.Instance != null) await AzureTextToSpeech.Instance.Speak(speak, Voice, _audioSource);
-
-
         Didascalia.Utils.Log.Message(Name + " speaks: " + speak, this);
 
-        if (AzureTextToSpeech.Instance != null)
+        if (AzureTextToSpeech.Instance != null && _audioSource != null)
         {
             ChangeColorOnSpeak();
-            await AzureTextToSpeech.Instance.Speak(speak, Voice, _audioSource);
+            Task<AudioClip> task = AzureTextToSpeech.Instance.SynthetizeSpeech(speak, Voice);
+            await task;
+
+            AudioClip clip = task.Result;
+            if (clip != null)
+            {
+                _audioSource.clip = clip;
+                _audioSource.Play();
+            }
+            else
+            {
+                Debug.LogError("Error while trying to syntethize speech for student " + Name);
+                return;
+            }
         }
+        else
+            return;
 
         // Comprobar si el AudioSource está reproduciendo voz real
         if (_audioSource != null && _audioSource.isPlaying)
@@ -272,6 +283,7 @@ public class Student : MonoBehaviour
                 }
             }
         }
+        ResetColor();
     }
 
     public void SetContext(string newContext)

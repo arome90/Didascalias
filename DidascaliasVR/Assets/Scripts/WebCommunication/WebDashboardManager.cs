@@ -162,6 +162,40 @@ public struct WebMessage
     }
 }
 
+[Serializable]
+// Mensaje para sincronizar con Firebase
+// Contiene su tipo, la sesión a la que pertenece,
+// los datos a enviar y el identificador de dispositivo
+public struct FirebaseSyncMessage
+{
+    public struct FirebaseSyncMessageData
+    {
+        public string deviceID;
+        public string email;
+        public string salaID;
+    }
+    
+    public int type; // no cambiar nombre
+    public string session; // no cambiar nombre
+    public FirebaseSyncMessageData data; // no cambiar nombre
+
+    /// <summary>
+    /// Constructor para enviar un mensaje con tipo, sesi n y datos.
+    /// </summary>
+    /// <param name="messageType">El tipo de mensaje</param>
+    /// <param name="sessionId">El ID de la sesi n</param>
+    /// <param name="dat">Los datos del mensaje</param>
+    public FirebaseSyncMessage(string sessionId, string mail, string roomID)
+    {
+        session = sessionId;
+        type = (int)SentWebMessageType.Init;
+        data = new FirebaseSyncMessageData();
+        data.deviceID = WebDashboardManager.Instance.ClientID;
+        data.email = mail;
+        data.salaID = roomID;
+    }
+}
+
 /// <summary>
 /// Realiza la conexión con la web mediante un WebSocket. Se encargará de mandar
 /// y recibir todos los mensajes necesarios. Cualquier mensaje a ser enviado
@@ -224,7 +258,7 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     {
         SetBaseURL(_initialBaseUrl.Trim('/'));
 
-        ResetConnection(GetWebSocketURL());
+        // ResetConnection(GetWebSocketURL());
         _clientID = SystemInfo.deviceUniqueIdentifier;
     }
 
@@ -278,6 +312,11 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// </summary>
     public void ClassStarted()
     {
+        if (!_connectionEstablished)
+        {
+            Debug.LogError("Can't Start connection on WebSocket if connection is not established first!");
+            return;
+        }
         SendInitialMessage();
     }
 
@@ -396,7 +435,7 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// Manda un mensaje al servidor con la información de los alumnos,
     /// además de hacer una request para crear los botones de la interfaz
     /// </summary>
-    private void SendInitialMessage()
+    private async void SendInitialMessage()
     {
         WebStudent[] webStudents = GenerateWebStudentsInfo();
 
@@ -431,7 +470,17 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
         };
         InitialMessageData data = new InitialMessageData(webStudents, options);
 
-        SendWebMessage(new WebMessage(SentWebMessageType.Init, SessionID, data));
+        // esperamos al email sin bloquear el hilo principal (await vuelve al hilo principal de Unity)
+        string email = await FirebaseClassroomManager.Instance.GetUserEmailAsync();
+
+        SendWebMessage(new FirebaseSyncMessage(
+            SessionID,
+            email,
+            FirebaseClassroomManager.Instance.ClassroomID));
+
+        Debug.Log("CLASSROOM ID: " + FirebaseClassroomManager.Instance.ClassroomID.ToString());
+
+        FirebaseClassroomManager.Instance.SetStreamingPin(SessionID);
     }
 
     /// <summary>
@@ -466,7 +515,7 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// Manda un mensaje al WebSocket
     /// </summary>
     /// <param name="message"> Mensaje a enviar </param>
-    public void SendWebMessage(WebMessage message)
+    public void SendWebMessage(object message)
     {
         if (_socket != null && _socket.IsAlive)
         {

@@ -97,8 +97,8 @@ public class FrameCapturePass : ScriptableRenderPass
     /// </summary>
     public void Cleanup()
     {
-        outputHandle?.Release();
-        outputTexture?.Release();
+        if (outputTexture != null) outputTexture.Release();
+        if (outputHandle != null) outputHandle.Release();
     }
     #endregion
 }

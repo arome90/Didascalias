@@ -21,7 +21,7 @@ public class AzureTextToSpeech : Singleton<AzureTextToSpeech>
 
     private const string subscriptionKey = "2RCbXjGc1xCelZAa1NXghhY5miqkASeHN7e5TPmdwaUPgUez2iXzJQQJ99CGAC5RqLJXJ3w3AAAAACOGHkJH";
 
-    public async Task Speak(string what, AzureTTSVoiceConfig.VoiceParameters voice, AudioSource source)
+    public async Task<AudioClip> SynthetizeSpeech(string what, AzureTTSVoiceConfig.VoiceParameters voice)
     {
         Uri endpoint = new Uri("https://didascalia-tts-spanish-resource.cognitiveservices.azure.com/");
 
@@ -54,13 +54,9 @@ public class AzureTextToSpeech : Singleton<AzureTextToSpeech>
 
                     AudioClip clip = ConvertPcmToAudioClip(audioBytes, "AzureTTS_Clip");
 
-                    if (clip != null && source != null)
-                    {
-                        source.clip = clip;
-                        source.Play();
-                    }
-
                     Console.WriteLine($"Speech synthesized for text [{what}]");
+
+                    return clip;
                 }
                 else if (result.Reason == ResultReason.Canceled)
                 {
@@ -72,9 +68,12 @@ public class AzureTextToSpeech : Singleton<AzureTextToSpeech>
                         Console.WriteLine($"CANCELED: ErrorCode={cancellation.ErrorCode}");
                         Console.WriteLine($"CANCELED: ErrorDetails=[{cancellation.ErrorDetails}]");
                     }
+
                 }
             }
         }
+
+        return null;
     }
 
     /// <summary>
@@ -124,7 +123,7 @@ public class AzureTextToSpeechEditor : Editor
         if (GUILayout.Button("Try"))
         {
             Student st = StudentManager.Instance.TryGetStudentByNameOrGetRandom(null);
-            script.Speak(script.SpeakTextEditor, script.GetVoice(Gender.Girl), st._audioSource);
+            st.Speak(script.SpeakTextEditor);
         }
 
         // Dibuja el resto de variables públicas por defecto si las hubiera

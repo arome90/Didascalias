@@ -518,6 +518,7 @@ public class ClassManager : Singleton<ClassManager>
         {
             _settings = result.settings;
             SceneChanger.ChangeScene("newClass"); // make a Constants.cs file to store these kind of variables
+            WebDashboardManager.ResetConnection();
         }
     }
 
@@ -543,7 +544,6 @@ public class ClassManager : Singleton<ClassManager>
     {
         Didascalia.Utils.Log.Info("WebMessageType: " + message.id, this);
         
-        string actionInfo = "Web Event Called";
         string typeInfo = message.id.ToString();
         List<string> alumnxsInfo = new List<string>();
 

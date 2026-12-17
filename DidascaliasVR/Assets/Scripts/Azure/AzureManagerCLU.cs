@@ -3,6 +3,7 @@ using System.Collections;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
+using AYellowpaper.SerializedCollections;
 
 public enum PlayerAction
 {
@@ -48,29 +49,36 @@ public enum PlayerAction
 
 public class AzureManagerCLU : MonoBehaviour
 {
-    [Header("Credenciales de Azure CLU")]
-    [Tooltip("Language resource Azure endpoint. Must end with '/'")]
-    public string endpointAzure = "https://<RESOURCE>.cognitiveservices.azure.com/";
-    [Tooltip("Subscription key for the resource")]
-    public string claveAzure = "<TU_CLAVE_AQUI>";
+    [SerializeField, SerializedDictionary("Language", "CLU Config"),
+        Tooltip("Configuración del servicio CLU para cada idioma. Se usa la del idioma activo (LanguageManager.ActiveLanguage)")]
+    SerializedDictionary<Language, AzureCLUConfig> _cluConfigs;
 
-    [Header("Model Settings")]
-    public string projectName   = "<NOMBRE_DEL_PROYECTO>";
-    public string displayName   = "<NOMBRE_DEL_DESPLIEGUE>";
-    public string apiVersion    = "2024-11-01";
+    /// <summary>
+    /// Configuración del idioma activo, o null si no hay ninguna asignada para ese idioma
+    /// </summary>
+    public AzureCLUConfig ActiveConfig =>
+        _cluConfigs != null && _cluConfigs.TryGetValue(LanguageManager.ActiveLanguage, out AzureCLUConfig config) ? config : null;
 
     /// <summary>
     /// Llama a esta función pasando el texto reconocido para obtener la intención.
     /// </summary>
     public void SendAzureCommand(string texto)
     {
-        StartCoroutine(RequestCLU(texto));
+        if (ActiveConfig == null)
+        {
+            Debug.LogError($"[Azure CLU] No CLU config assigned for language {LanguageManager.ActiveLanguage}", this);
+            return;
+        }
+
+        if (!ActiveConfig.IsImplemented) return;
+
+        StartCoroutine(RequestCLU(texto, ActiveConfig));
     }
 
-    private IEnumerator RequestCLU(string texto)
+    private IEnumerator RequestCLU(string texto, AzureCLUConfig config)
     {
         // URL for api calls
-        string url = $"{endpointAzure}language/:analyze-conversations?api-version={apiVersion}";
+        string url = $"{config.Endpoint}language/:analyze-conversations?api-version={config.ApiVersion}";
 
         string jsonBody = $@"
             {{
@@ -83,8 +91,8 @@ public class AzureManagerCLU : MonoBehaviour
                     }}
                 }},
                 ""parameters"": {{
-                    ""projectName"": ""{projectName}"",
-                    ""deploymentName"": ""{displayName}"",
+                    ""projectName"": ""{config.ProjectName}"",
+                    ""deploymentName"": ""{config.DeploymentName}"",
                     ""stringIndexType"": ""TextElement_V8""
                 }}
             }}";
@@ -96,7 +104,7 @@ public class AzureManagerCLU : MonoBehaviour
             request.uploadHandler = new UploadHandlerRaw(bodyRaw);
             request.downloadHandler = new DownloadHandlerBuffer();
 
-            request.SetRequestHeader("Ocp-Apim-Subscription-Key", claveAzure);
+            request.SetRequestHeader("Ocp-Apim-Subscription-Key", config.SubscriptionKey);
             request.SetRequestHeader("Content-Type", "application/json");
 
             yield return request.SendWebRequest();

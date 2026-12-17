@@ -101,15 +101,10 @@ public class AzureManagerSpeech : MonoBehaviour
                     }
 
                     Debug.Log($"[Prosodia] Duración: {durationSeconds:F2}s | WPM: {wpm:F1} | SPS: {sps:F2}");
-
                     // Guardar la transcripción en la sesión persistente
                     // SaveSpeechToPersistence(respuesta.DisplayText, "Success", durationSeconds, wpm, sps);
-                    
-                    if (cluController != null && cluController.enabled) 
-                        cluController.SendAzureCommand(respuesta.DisplayText);
-                        
-                    if (displayText != null) 
-                        displayText.text = respuesta.DisplayText;
+
+                    HandleTranscribedText(respuesta.DisplayText);
                 }
                 else
                 {
@@ -135,6 +130,15 @@ public class AzureManagerSpeech : MonoBehaviour
                 micHandler.ResumeListening();
             }
         }
+    }
+
+    public void HandleTranscribedText(string text)
+    {
+        if (cluController != null && cluController.enabled)
+            cluController.SendAzureCommand(text);
+
+        if (displayText != null)
+            displayText.text = text;
     }
 
     // /// <summary>
@@ -185,3 +189,36 @@ public class AzureSpeechResponse
 { 
     public string DisplayText; 
 }
+
+#if UNITY_EDITOR
+/// <summary>
+/// Inspector de AzureManagerSpeech con un campo de texto y un botón para probar
+/// HandleTranscribedText sin hablar al micrófono (útil para probar el CLU y la UI).
+/// </summary>
+[UnityEditor.CustomEditor(typeof(AzureManagerSpeech))]
+public class AzureManagerSpeechEditor : UnityEditor.Editor
+{
+    private string _testText = "";
+
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+
+        UnityEditor.EditorGUILayout.Space(10);
+        UnityEditor.EditorGUILayout.LabelField("Test transcribed text", UnityEditor.EditorStyles.boldLabel);
+
+        _testText = UnityEditor.EditorGUILayout.TextArea(_testText, GUILayout.MinHeight(40));
+
+        using (new UnityEditor.EditorGUI.DisabledScope(!Application.isPlaying || string.IsNullOrWhiteSpace(_testText)))
+        {
+            if (GUILayout.Button("HandleTranscribedText"))
+            {
+                ((AzureManagerSpeech)target).HandleTranscribedText(_testText);
+            }
+        }
+
+        if (!Application.isPlaying)
+            UnityEditor.EditorGUILayout.HelpBox("Only available in Play mode.", UnityEditor.MessageType.Info);
+    }
+}
+#endif
