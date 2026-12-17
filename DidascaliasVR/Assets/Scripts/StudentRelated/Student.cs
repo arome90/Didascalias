@@ -244,6 +244,7 @@ public class Student : MonoBehaviour
             AudioClip clip = task.Result;
             if (clip != null)
             {
+                Behaviour.StartTalking();
                 _audioSource.clip = clip;
                 _audioSource.Play();
             }
@@ -283,6 +284,8 @@ public class Student : MonoBehaviour
                 }
             }
         }
+
+        Behaviour.StopTalking();
         ResetColor();
     }
 
