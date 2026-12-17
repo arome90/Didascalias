@@ -40,6 +40,19 @@ public class Student : MonoBehaviour
     [HideInInspector]
     public AudioSource _audioSource = null;
 
+    [Header("Deteccion de voz (mover la boca)")]
+    [SerializeField, Tooltip("Nivel RMS por encima del cual se considera que hay voz")]
+    private float _voiceStartThreshold = 0.01f;
+    [SerializeField, Tooltip("Nivel RMS por debajo del cual se considera silencio (menor que el de inicio)")]
+    private float _voiceStopThreshold = 0.005f;
+    [SerializeField, Tooltip("Segundos de silencio continuo antes de dejar de mover la boca")]
+    private float _silenceGraceTime = 0.15f;
+
+    private const int VoiceSamples = 256;
+    private float[] _voiceBuffer = new float[VoiceSamples];
+    private bool _isMouthMoving = false;
+    private float _silenceTimer = 0f;
+
     static Student _talkingStudent = null;
 
     /// <summary>
@@ -244,7 +257,8 @@ public class Student : MonoBehaviour
             AudioClip clip = task.Result;
             if (clip != null)
             {
-                Behaviour.StartTalking();
+                _isMouthMoving = false;
+                _silenceTimer = 0f;
                 _audioSource.clip = clip;
                 _audioSource.Play();
             }
@@ -272,6 +286,7 @@ public class Student : MonoBehaviour
                 // (Comprobamos this != null por si se cambia de escena a mitad de frase)
                 while (this != null && _audioSource != null && _audioSource.isPlaying)
                 {
+                    UpdateMouthFromAudio();
                     await Task.Yield();
                 }
             }
@@ -285,8 +300,55 @@ public class Student : MonoBehaviour
             }
         }
 
+        _isMouthMoving = false;
         Behaviour.StopTalking();
         ResetColor();
+    }
+
+    /// <summary>
+    /// Nivel RMS de lo que esta sonando ahora mismo por el AudioSource.
+    /// </summary>
+    private float GetCurrentAudioLevel()
+    {
+        _audioSource.GetOutputData(_voiceBuffer, 0);
+
+        float sum = 0f;
+        for (int i = 0; i < _voiceBuffer.Length; i++)
+            sum += _voiceBuffer[i] * _voiceBuffer[i];
+
+        return Mathf.Sqrt(sum / _voiceBuffer.Length);
+    }
+
+    /// <summary>
+    /// Llama a StartTalking/StopTalking segun haya o no audio en el clip actual.
+    /// Usa histeresis y un tiempo de gracia para no cerrar la boca en pausas cortas.
+    /// </summary>
+    private void UpdateMouthFromAudio()
+    {
+        float level = GetCurrentAudioLevel();
+
+        if (!_isMouthMoving)
+        {
+            if (level > _voiceStartThreshold)
+            {
+                _isMouthMoving = true;
+                _silenceTimer = 0f;
+                Behaviour.StartTalking();
+            }
+        }
+        else if (level < _voiceStopThreshold)
+        {
+            _silenceTimer += Time.deltaTime;
+            if (_silenceTimer >= _silenceGraceTime)
+            {
+                _isMouthMoving = false;
+                Behaviour.StopTalking();
+            }
+        }
+        else
+        {
+            _silenceTimer = 0f;
+        }
     }
 
     public void SetContext(string newContext)
