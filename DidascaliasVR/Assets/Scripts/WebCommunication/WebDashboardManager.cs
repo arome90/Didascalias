@@ -224,7 +224,8 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// <summary>
     /// Si se ha establecido o no la conexión. True cuando se abre el Socket, False cuando se cierra
     /// </summary>
-    private bool _connectionEstablished = false;
+    // volatile: se escribe desde el hilo del WebSocket y se lee desde el hilo principal
+    private volatile bool _connectionEstablished = false;
     /// <summary>
     /// Si se ha establecido o no la conexión.
     /// </summary>
@@ -233,7 +234,8 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// <summary>
     /// ID de la sesión creada por este ConnectionManager.
     /// </summary>
-    private string _sessionID = null;
+    // volatile: se escribe desde el hilo del WebSocket y se lee desde el hilo principal
+    private volatile string _sessionID = null;
 
     /// <summary>
     /// ID de la sesión de la web creada.
@@ -253,6 +255,16 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
 
     private bool _newWebMessage = false;
     private ReceivedWebMessage _currentMessage;
+
+    /// <summary>
+    /// La clase ya ha empezado, pero todavía no se ha podido enviar el mensaje inicial
+    /// porque el WebSocket no está abierto o el servidor aún no ha dado un SessionID.
+    /// Solo se toca desde el hilo principal.
+    /// </summary>
+    private bool _classStartPending = false;
+    private float _classStartPendingSince = 0f;
+    private bool _classStartPendingWarned = false;
+    private const float ClassStartPendingWarnSeconds = 10f;
 
     private void Start()
     {
@@ -292,6 +304,11 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
             }
         }
 
+        // El estado de la conexión anterior ya no vale: si no lo limpiamos, ClassStarted podría
+        // enviar el mensaje inicial con el SessionID de la sesión anterior mientras se abre el nuevo socket.
+        Instance._connectionEstablished = false;
+        Instance._sessionID = null;
+
         Instance._socket = new WebSocket(url != null && url != String.Empty ? url : Instance.GetWebSocketURL());
 
         Instance._socket.OnOpen += Instance.OnOpen;
@@ -312,12 +329,35 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// </summary>
     public void ClassStarted()
     {
-        if (!_connectionEstablished)
+        _classStartPending = true;
+        _classStartPendingSince = Time.unscaledTime;
+        _classStartPendingWarned = false;
+    }
+
+    private void Update()
+    {
+        if (!_classStartPending) return;
+
+        if (_connectionEstablished && IsSessionAvaliable())
         {
-            Debug.LogError("Can't Start connection on WebSocket if connection is not established first!");
-            return;
+            _classStartPending = false;
+
+            // si la clase se destruyó mientras esperábamos (p. ej. EndRoom) no hay nada que enviar
+            if (!StudentManager.Exists || StudentManager.Instance.GetStudents().Count == 0)
+            {
+                Debug.LogWarning("Class start was pending, but there are no students anymore. Initial message not sent.");
+                return;
+            }
+
+            SendInitialMessage();
         }
-        SendInitialMessage();
+        else if (!_classStartPendingWarned
+            && Time.unscaledTime - _classStartPendingSince > ClassStartPendingWarnSeconds)
+        {
+            _classStartPendingWarned = true;
+            Debug.LogWarning("Still waiting for the WebSocket connection / session ID to send the initial message "
+                + $"(connection established: {_connectionEstablished}).");
+        }
     }
 
     /// <summary>
@@ -464,11 +504,11 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
             );
         }
 
-        options = new WebOptions
-        {
-            opcionesGlobales = optionsTexts
-        };
-        InitialMessageData data = new InitialMessageData(webStudents, options);
+        //options = new WebOptions
+        //{
+        //    opcionesGlobales = optionsTexts
+        //};
+        //InitialMessageData data = new InitialMessageData(webStudents, options);
 
         // esperamos al email sin bloquear el hilo principal (await vuelve al hilo principal de Unity)
         string email = await FirebaseClassroomManager.Instance.GetUserEmailAsync();
@@ -489,8 +529,9 @@ public class WebDashboardManager : Singleton<WebDashboardManager>
     /// <param name="message"> Información de la sesión </param>
     private void OnSessionReceived(ReceivedWebMessage message)
     {
+        // Esto corre en el hilo del WebSocket. GameDataManager consulta SessionID por su cuenta
+        // en el hilo principal (así tampoco se pierde la sesión si aún no existe).
         _sessionID = message.data;
-        if (GameDataManager.Exists) GameDataManager.Instance.CreateNewEntry(_sessionID);
     }
 
     /// <summary>

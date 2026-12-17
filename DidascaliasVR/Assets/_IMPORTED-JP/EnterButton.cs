@@ -58,9 +58,12 @@ public class EnterButton : MonoBehaviour
         if (loadingPanel != null) loadingPanel.SetActive(true);
 
         _button.interactable = false;
-        FirebaseClassroomManager.Instance.StartRoom((action) => { 
-            _button.interactable = !action.wasSuccesful; 
-            ClassManager.Instance.StartFirebaseClass(action); });
+        FirebaseClassroomManager.Instance.StartRoom((action) =>
+        {
+            _button.interactable = !action.wasSuccesful;
+            OnStartRoomResolve(action);
+            if (action.wasSuccesful) ClassManager.Instance.StartFirebaseClass(action);
+        });
     }
 
     private void OnStartRoomResolve(FirebaseClassroomManager.StartRoomResult result)
@@ -71,7 +74,7 @@ public class EnterButton : MonoBehaviour
         }
         else
         {
-            ShowErrorOnRoomNotFound(result.errorText);
+            ShowErrorOnRoomNotFound(string.IsNullOrEmpty(result.errorText) ? "Nao foi possivel entrar na sala." : result.errorText);
             ReturnToMainMenu();
         }
     }

@@ -338,27 +338,40 @@ public void FetchClassroomIDFromFirebase(Action onComplete = null)
 
     public void StartRoom(UnityAction<StartRoomResult> action)
     {
-        if (!_firebaseReady)
+        if (!_firebaseReady || _dbReference == null)
         {
+            // Firebase todavia no esta listo: esperamos a que lo este y reintentamos,
+            // en vez de seguir con _dbReference a null.
             FirebaseApp.CheckAndFixDependenciesAsync().ContinueWithOnMainThread(task =>
             {
-                if (task.Result == DependencyStatus.Available)
+                if (!task.IsFaulted && task.Result == DependencyStatus.Available)
                 {
                     _dbReference = FirebaseDatabase.DefaultInstance.RootReference;
                     _firebaseReady = true;
-                    Debug.Log("<color=#00FF00>[Firebase]</color> Inicializado com sucesso.");
+                    Debug.Log("<color=#00FF00>[Firebase]</color> Initialized successfully.");
 
                     if (_pendingSessionStart)
                     {
                         StartFirebaseSession(_pendingStudents);
                     }
+
+                    StartRoom(action); // volvemos a llamar a esto cuando tengamos firebase iniciado y  así continúa la ejecución
                 }
                 else
                 {
-                    Debug.LogError($"[Firebase] Erro de dependência: {task.Result}");
+                    Debug.LogError("[Firebase] Dependency error while starting the room.");
+
+                    StartRoomResult failed = new StartRoomResult();
+                    failed.wasSuccesful = false;
+                    failed.settings = null;
+                    failed.database = null;
+                    failed.errorText = "Firebase indisponivel.";
+                    action.Invoke(failed);
                 }
             });
+            return;
         }
+
 
         StartRoomResult result;
         result.wasSuccesful = false;
@@ -375,6 +388,7 @@ public void FetchClassroomIDFromFirebase(Action onComplete = null)
                    {
                        Debug.LogError("<color=red>[MENU]</color> Falha ao buscar no Firebase.");
                        result.errorText = "Erro de conexão com o servidor.";
+                       action.Invoke(result);
                    }
                    else if (task.IsCompleted)
                    {
@@ -438,12 +452,36 @@ public void FetchClassroomIDFromFirebase(Action onComplete = null)
                 {
                     Debug.LogError($"Couldn't find {ClassroomID} room. Try using pressing the Enter button");
                     ClassroomID = null;
+                    result.errorText = "Nao foi possivel ler a sala.";
+                    action.Invoke(result);
                 }
                 else if (task.IsCompleted) 
                 {
                     DataSnapshot roomSnapshot = task.Result;
 
-                    result.settings = ReadClassSettings(roomSnapshot);
+                    if (!roomSnapshot.Exists)
+                    {
+                        Debug.LogError($"Room {ClassroomID} does not exist anymore.");
+                        ClassroomID = null; // la proxima vez se vuelve a buscar la sala de este dispositivo
+                        result.errorText = "Sala nao encontrada.";
+                        action.Invoke(result);
+                        return;
+                    }
+
+                    try
+                    {
+                        result.settings = ReadClassSettings(roomSnapshot);
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogError($"Room {ClassroomID} has an incomplete configuration: {e}");
+                        result.errorText = "Configuracao da sala incompleta.";
+                        action.Invoke(result);
+                        return;
+                    }
+
+                    // tras un EndRoom dejamos de escuchar; es idempotente si ya estamos escuchando esta sala
+                    ListenForEventsOnCurrentClassroom();
                     result.wasSuccesful = true;
                     result.errorText = string.Empty;
                     result.database = _dbReference.Child("classroom_configs").Child(ClassroomID);
@@ -559,6 +597,7 @@ public void FetchClassroomIDFromFirebase(Action onComplete = null)
             SceneChanger.ChangeScene("newMenu", () => { 
                 ClassManager.Instance.DestroyClass(); 
                 WebDashboardManager.ResetConnection(); });
+            FirebaseClassroomManager.Instance.EndFirebaseSession();
             return;
         }
         if (tipoConflitoWeb == "PlaySound")

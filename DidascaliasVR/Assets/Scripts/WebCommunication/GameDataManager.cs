@@ -3,8 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.Json;
-using Unity.Jobs.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace Didascalia
@@ -64,7 +62,12 @@ namespace Didascalia
             // creamos sesión SOLO en local con la sessionID por defecto si NO queremos usar el servidor
             // Si queremos usar el servidor, debemos esperar a que la sesión se inicialice por su cuenta
             //      y nos avise de cuándo crear la sesión
-            if (storageMode == StorageMode.LocalOnly) CreateNewEntry(_sessionID);
+            // Si el servidor ya nos dio una sesión antes de que existiéramos (este manager se destruye
+            // y se vuelve a crear con cada escena), la adoptamos ya.
+            TryAdoptWebSession();
+
+            if (storageMode == StorageMode.LocalOnly && !_gameData.datas.ContainsKey(_sessionID))
+                CreateNewEntry(_sessionID);
 
             if (storageMode == StorageMode.RemoteServer || storageMode == StorageMode.Both)
             {
@@ -72,18 +75,53 @@ namespace Didascalia
             }
         }
 
+        private void Update()
+        {
+            // El SessionID llega por el hilo del WebSocket y puede llegar antes o después de que exista
+            // este manager. En vez de que nos avisen desde ese hilo, lo consultamos aquí, en el hilo principal.
+            TryAdoptWebSession();
+        }
+
+        /// <summary>
+        /// Si el servidor web ya ha dado un SessionID distinto al que usamos, empieza a usarlo.
+        /// </summary>
+        private void TryAdoptWebSession()
+        {
+            if (!WebDashboardManager.Exists) return;
+
+            string webSession = WebDashboardManager.Instance.SessionID;
+            if (string.IsNullOrEmpty(webSession) || webSession == _sessionID) return;
+
+            CreateNewEntry(webSession);
+        }
+
+        /// <summary>
+        /// Empieza a registrar datos de una sesión. Es idempotente: si ya estamos en esa sesión no hace nada.
+        /// Si había otra sesión abierta, cierra su fichero local y descarta lo que tuviera pendiente de enviar
+        /// al servidor (enviarlo ahora iría etiquetado con el SessionID nuevo).
+        /// </summary>
         public void CreateNewEntry(string SessionID)
         {
-            _sessionID = SessionID;
-            _gameData.datas[_sessionID] = new List<BaseData>();
-
-            _gameData.batchesPerSession.Add(_sessionID, 0);
-
-            _gameData.Session = _sessionID;
-
-            if (storageMode == StorageMode.LocalOnly || storageMode == StorageMode.Both)
+            lock (_gameData)
             {
-                InitLocalStream();
+                if (_sessionID == SessionID && _gameData.datas.ContainsKey(SessionID)) return;
+
+                // sesión anterior
+                CloseLocalStream();
+                _gameData.datas.Remove(_sessionID);
+                _gameData.batchesPerSession.Remove(_sessionID);
+
+                _sessionID = SessionID;
+                _gameData.datas[_sessionID] = new List<BaseData>();
+
+                _gameData.batchesPerSession[_sessionID] = 0;
+
+                _gameData.Session = _sessionID;
+
+                if (storageMode == StorageMode.LocalOnly || storageMode == StorageMode.Both)
+                {
+                    InitLocalStream();
+                }
             }
         }
 
